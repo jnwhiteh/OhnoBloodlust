@@ -13,9 +13,20 @@ local CUSTOM_MP3_KEY = "CUSTOM MP3"
 local CUSTOM_OGG_KEY = "CUSTOM OGG"
 local RANDOM_KEY = "RANDOM"
 
+-- Only alert if the debuff was applied this recently (in seconds). This stops
+-- alerts for a debuff that was already there at login, after a reload or
+-- after a loading screen.
+local RECENT_APPLY_WINDOW = 3
+
+-- Two sightings of a debuff whose apply times differ by less than this (in
+-- seconds) are the same debuff.
+local SAME_AURA_TOLERANCE = 0.5
+
+local VISUAL_DURATION = 5
+
 local BLOODLUST_DEBUFFS = {
-    [57723]  = true, -- Exhaustion: Shaman Heroism (Alliance) — the Alliance counterpart to Bloodlust, same cooldown family; both 57723 and 57724 prevent reuse of the effect
-    [57724]  = true, -- Sated: Shaman Bloodlust (Horde)
+    [57723]  = true, -- Exhaustion: Shaman Heroism
+    [57724]  = true, -- Sated: Shaman Bloodlust
     [80354]  = true, -- Temporal Displacement: Mage Time Warp
     [95809]  = true, -- Insanity: Hunter pet Ancient Hysteria
     [160455] = true, -- Fatigued: Hunter pet Primal Rage
@@ -124,9 +135,9 @@ end
 
 function addon:Enable()
     self:SetupOptions()
-    self.active = self:HasBloodlustDebuff()
+    -- Record any debuff that is already present so it never triggers an alert
+    self:CheckBloodlustDebuff(false)
     self:RegisterUnitEvent("UNIT_AURA", "UNIT_AURA", "player")
-    self:RegisterEvent("PLAYER_REGEN_ENABLED", "PLAYER_REGEN_ENABLED")
 end
 
 function addon.OnPositionChanged(frame, layoutName, point, x, y)
@@ -147,7 +158,7 @@ end
 
 function addon.OnEditModeExit()
     local self = addon
-    if not self.active then
+    if not self.hideTimer then
         self.visual:Hide()
     end
 end
@@ -163,25 +174,38 @@ function addon.OnLayoutChanged(layoutName)
     self.visual:SetPoint(config.point, config.x, config.y)
 end
 
-function addon:HasBloodlustDebuff()
+function addon:GetBloodlustDebuff()
     for spellID in pairs(BLOODLUST_DEBUFFS) do
-        if C_UnitAuras.GetPlayerAuraBySpellID(spellID) then
-            return true
+        local aura = C_UnitAuras.GetPlayerAuraBySpellID(spellID)
+        if aura then
+            return aura
         end
     end
-    return false
+    return nil
 end
 
-function addon:UNIT_AURA(event, unit)
-    if not self.db.profile.enabled then return end
-
-    local hasBuff = self:HasBloodlustDebuff()
-
-    if hasBuff and not self.active then
-        self:StartBloodlust()
-    elseif not hasBuff and self.active then
-        self:StopBloodlust()
+-- Alert once for each new Sated-type debuff. The debuff is identified by the
+-- time it was applied, which stays the same across reloads and full aura
+-- updates, so a debuff that briefly seems to disappear does not alert again.
+function addon:CheckBloodlustDebuff(allowAlert)
+    local aura = self:GetBloodlustDebuff()
+    if not aura or not aura.duration or aura.duration <= 0 then
+        return
     end
+
+    local appliedAt = aura.expirationTime - aura.duration
+    if self.lastAppliedAt and math.abs(appliedAt - self.lastAppliedAt) < SAME_AURA_TOLERANCE then
+        return
+    end
+    self.lastAppliedAt = appliedAt
+
+    if allowAlert and self.db.profile.enabled and GetTime() - appliedAt <= RECENT_APPLY_WINDOW then
+        self:StartBloodlust()
+    end
+end
+
+function addon:UNIT_AURA()
+    self:CheckBloodlustDebuff(true)
 end
 
 function addon:StartBloodlust()
@@ -189,29 +213,24 @@ function addon:StartBloodlust()
         self:Printf("Detected Bloodlust!")
     end
 
-    self.active = true
-
     self:PlayConfiguredSoundAndChannel()
     if self.db.profile.visual then
-        self.visual:Show()
-        C_Timer.After(5.0, function()
+        self:ShowVisual()
+    end
+end
+
+function addon:ShowVisual()
+    if self.hideTimer then
+        self.hideTimer:Cancel()
+    end
+
+    self.visual:Show()
+    self.hideTimer = C_Timer.NewTimer(VISUAL_DURATION, function()
+        self.hideTimer = nil
+        if not LEM:IsInEditMode() then
             self.visual:Hide()
-        end)
-    end
-end
-
-function addon:StopBloodlust()
-    self.active = false
-
-    if self.db.profile.chat then
-        self:Printf("Bloodlust faded")
-    end
-
-    self.visual:Hide()
-end
-
-function addon:PLAYER_REGEN_ENABLED()
-    self.active = self:HasBloodlustDebuff()
+        end
+    end)
 end
 
 function addon:GetRandomSoundFile()

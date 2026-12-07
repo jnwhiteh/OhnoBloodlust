@@ -2,15 +2,15 @@
   "Lua.diagnostics.globals": [
     "C_Timer",
     "C_UnitAuras",
+    "CreateFrame",
     "CreateSettingsButtonInitializer",
-    "Enum",
-    "FormatPercentage",
+    "GetTime",
     "LibStub",
-    "MinimalSliderWithSteppersMixin",
     "PlaySoundFile",
     "Settings",
     "StopSound",
-    "UnitSpellHaste",
+    "UIParent",
+    "math",
     "strsplit"
   ]
 }

@@ -16,18 +16,15 @@ globals = {
     "strsplit",
     "math",
 
-    "FormatPercentage",
-    "MinimalSliderWithSteppersMixin",
     "PlaySoundFile",
     "Settings",
-    "UnitSpellHaste",
     "CreateSettingsButtonInitializer",
     "StopSound",
 
     "LibStub",
-    "Enum",
     "C_UnitAuras",
     "C_Timer",
     "CreateFrame",
     "UIParent",
+    "GetTime",
 }
